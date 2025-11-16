@@ -54,7 +54,7 @@ namespace Network::ServerClient
 			command->serverSerialize(world, messageData, connectionId);
 		}
 
-		LogInfo(LOG_NETWORK_MESSAGES, "Send WorldSnapshotMessage on frame %u", gameStateRewinder.getTimeData().lastFixedUpdateIndex);
+		LogInfo(LOG_NETWORK_MESSAGES, "Send WorldSnapshotMessage on update %u", gameStateRewinder.getTimeData().lastFixedUpdateIndex);
 
 		return HAL::Network::Message{
 			static_cast<u32>(NetworkMessageId::WorldSnapshot),
