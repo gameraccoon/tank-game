@@ -5,11 +5,10 @@
 #ifdef IMGUI_ENABLED
 #ifndef DISABLE_SDL
 
-#include <backends/imgui_impl_opengl2.h>
 #include <backends/imgui_impl_sdl3.h>
+#include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_opengl.h>
 
 #include "EngineCommon/Types/TemplateHelpers.h"
 
@@ -77,7 +76,7 @@ void ImguiSystem::update()
 		}
 
 		// start the imgui frame
-		ImGui_ImplOpenGL2_NewFrame();
+		ImGui_ImplSDLRenderer3_NewFrame();
 		ImGui_ImplSDL3_NewFrame();
 		ImGui::NewFrame();
 
@@ -92,12 +91,9 @@ void ImguiSystem::update()
 	RenderAccessorGameRef renderAccessor = *renderAccessorCmp->getAccessor();
 	std::unique_ptr<RenderData> renderData = std::make_unique<RenderData>();
 	CustomRenderFunction& syncData = TemplateHelpers::EmplaceVariant<CustomRenderFunction>(renderData->layers);
-	syncData.renderThreadFn = [&mutex = mRenderDataMutex, previousFrameProcessed = mHasPreviousFrameProcessedOnRenderThread] {
+	syncData.renderThreadFn = [&mutex = mRenderDataMutex, previousFrameProcessed = mHasPreviousFrameProcessedOnRenderThread, renderer = mEngine.getRawRenderer()] {
 		std::lock_guard l(mutex);
-		ImGui_ImplOpenGL2_NewFrame();
-		const ImGuiIO& io = ImGui::GetIO();
-		glViewport(0, 0, static_cast<int>(io.DisplaySize.x), static_cast<int>(io.DisplaySize.y));
-		ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+		ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
 		*previousFrameProcessed = true;
 	};
 	renderAccessor.submitData(std::move(renderData));
@@ -119,14 +115,15 @@ void ImguiSystem::init()
 	ImGui::StyleColorsDark();
 
 	// Setup Platform/Renderer bindings
-	ImGui_ImplSDL3_InitForOpenGL(mEngine.getRawWindow(), mEngine.getRawGlContext());
-	ImGui_ImplOpenGL2_Init();
+	SDL_Renderer* renderer = mEngine.getRawRenderer();
+	ImGui_ImplSDL3_InitForSDLRenderer(mEngine.getRawWindow(), renderer);
+	ImGui_ImplSDLRenderer3_Init(renderer);
 }
 
 void ImguiSystem::shutdown()
 {
 	SCOPED_PROFILER("ImguiSystem::shutdown");
-	ImGui_ImplOpenGL2_Shutdown();
+	ImGui_ImplSDLRenderer3_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext();
 }

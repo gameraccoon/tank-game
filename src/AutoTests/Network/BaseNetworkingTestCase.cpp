@@ -32,7 +32,6 @@ TestChecklist BaseNetworkingTestCase::start(const ArgumentsParser& arguments)
 #ifndef DISABLE_SDL
 	if (isRenderEnabled)
 	{
-		applicationData.startRenderThread();
 		applicationData.renderThread.setAmountOfRenderedGameInstances(mClientsCount + 1);
 	}
 #endif // !DISABLE_SDL
@@ -111,6 +110,18 @@ TestChecklist BaseNetworkingTestCase::start(const ArgumentsParser& arguments)
 		}
 
 		updateLoop();
+
+#ifndef DISABLE_SDL
+		if (isRenderEnabled)
+		{
+			applicationData.engine->parseEvents();
+			applicationData.renderThread.runInMainThread(
+				applicationData.renderThread.getAccessor(),
+				applicationData.resourceManager,
+				applicationData.engine.value()
+			);
+		}
+#endif // !DISABLE_SDL
 	}
 
 	for (int i = 0; i < mClientsCount; ++i)

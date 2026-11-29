@@ -27,14 +27,6 @@ ApplicationData::ApplicationData(const int workerThreadsCount, const int extraTh
 #endif // !DISABLE_SDL
 }
 
-#ifndef DISABLE_SDL
-void ApplicationData::startRenderThread()
-{
-	engine->releaseRenderContext();
-	renderThread.startThread(resourceManager, engine.value(), [&engineRef = *engine] { engineRef.acquireRenderContext(); });
-}
-#endif // !DISABLE_SDL
-
 void ApplicationData::writeProfilingData()
 {
 #ifdef ENABLE_SCOPED_PROFILER
@@ -93,9 +85,6 @@ void ApplicationData::threadSaveProfileData([[maybe_unused]] size_t threadIndex)
 
 void ApplicationData::shutdownThreads()
 {
-#ifndef DISABLE_SDL
-	renderThread.shutdownThread();
-#endif // !DISABLE_SDL
 	threadPool.shutdown();
 	resourceManager.stopLoadingThread();
 }

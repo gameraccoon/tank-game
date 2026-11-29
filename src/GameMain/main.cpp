@@ -1,5 +1,6 @@
 #include "EngineCommon/precomp.h"
 
+#include <functional>
 #include <iostream>
 
 #include <raccoon-ecs/error_handling.h>
@@ -126,16 +127,23 @@ int main(const int argc, char** argv)
 
 	int graphicalInstanceIndex = 0;
 #ifndef DISABLE_SDL
+	applicationData.renderThread.setAmountOfRenderedGameInstances(static_cast<int>(runFirstClient) + static_cast<int>(runServer) + static_cast<int>(runSecondClient));
+	std::function<void()> renderFn;
 	if (isRenderingEnabled)
 	{
-		applicationData.startRenderThread();
+		renderFn = [&applicationData] {
+			applicationData.renderThread.runInMainThread(
+				applicationData.renderThread.getAccessor(),
+				applicationData.resourceManager,
+				applicationData.engine.value()
+			);
+		};
 	}
-
-	applicationData.renderThread.setAmountOfRenderedGameInstances(static_cast<int>(runFirstClient) + static_cast<int>(runServer) + static_cast<int>(runSecondClient));
 #endif // !DISABLE_SDL
 
 	std::unique_ptr<std::thread> serverThread;
 	std::atomic_bool shouldStopExtraThreads = false;
+	std::atomic_bool serverStopped = false;
 	if (runServer)
 	{
 		std::optional<RenderAccessorGameRef> renderAccessor;
@@ -147,13 +155,14 @@ int main(const int argc, char** argv)
 			renderAccessor = RenderAccessorGameRef(applicationData.renderThread.getAccessor(), serverGraphicalInstance);
 		}
 #endif // !DISABLE_SDL
-		serverThread = std::make_unique<std::thread>([&applicationData, &arguments, renderAccessor, &shouldStopExtraThreads, serverThreadId, serverGraphicalInstance] {
+		serverThread = std::make_unique<std::thread>([&applicationData, &arguments, renderAccessor, &shouldStopExtraThreads, &serverStopped, serverThreadId, serverGraphicalInstance] {
 			TankServerGame serverGame(applicationData.resourceManager, applicationData.threadPool, serverGraphicalInstance);
 			serverGame.preStart(arguments, renderAccessor);
 			serverGame.initResources();
 			HAL::RunGameLoop(serverGame, [&shouldStopExtraThreads] { return shouldStopExtraThreads.load(std::memory_order_acquire); });
 			serverGame.onGameShutdown();
 			applicationData.threadSaveProfileData(serverThreadId);
+			serverStopped.store(true, std::memory_order_release);
 		});
 	}
 
@@ -188,7 +197,7 @@ int main(const int argc, char** argv)
 		if (isRenderingEnabled)
 		{
 			std::unique_ptr<GraphicalClient> client = std::make_unique<GraphicalClient>(applicationData, client1GraphicalInstance);
-			client->run(arguments, RenderAccessorGameRef(applicationData.renderThread.getAccessor(), client1GraphicalInstance)); // blocking call
+			client->run(arguments, RenderAccessorGameRef(applicationData.renderThread.getAccessor(), client1GraphicalInstance), std::function<void()>(renderFn)); // blocking call
 		}
 		else
 #endif // !DISABLE_SDL
@@ -228,6 +237,21 @@ int main(const int argc, char** argv)
 		// unfortunately the input is blocking, so we can't stop this thread the proper way
 		inputThread.detach();
 	}
+
+#ifndef DISABLE_SDL
+	// Without a graphical client there is no game loop to drive rendering, but
+	// a server can still submit debug render data.
+	if (!runFirstClient && isRenderingEnabled)
+	{
+		applicationData.engine->start(
+			std::function<void()>(renderFn),
+			[&shouldStopExtraThreads, &serverStopped] {
+				return shouldStopExtraThreads.load(std::memory_order_acquire)
+					|| serverStopped.load(std::memory_order_acquire);
+			}
+		);
+	}
+#endif // !DISABLE_SDL
 
 	if (runServer)
 	{

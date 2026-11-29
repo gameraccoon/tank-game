@@ -95,7 +95,6 @@ if(BUILD_AUTO_TESTS)
 	add_definitions(-DBUILD_AUTO_TESTS)
 endif()
 
-add_definitions(-DGLEW_NO_GLU)
 add_definitions(-DGLM_FORCE_RADIANS)
 add_definitions(-DRACCOON_ECS_COPYABLE_COMPONENTS)
 
@@ -221,7 +220,7 @@ if(NOT DISABLE_SDL)
 endif()
 
 if(WEB_BUILD)
-	set_target_properties(${APP_NAME} PROPERTIES LINK_FLAGS "--preload-file resources -s ASSERTIONS=1 -s GL_ASSERTIONS=1 -s LEGACY_GL_EMULATION=1")
+	set_target_properties(${APP_NAME} PROPERTIES LINK_FLAGS "--preload-file resources -s ASSERTIONS=1")
 endif()
 
 # Lua
@@ -275,24 +274,19 @@ target_compile_options(AngelScript PRIVATE ${EXTERNALS_CXX_FLAGS})
 
 # ImGui
 if(IMGUI_ENABLED)
-	set(IMGUI_GL_SHIM_DIR ${CMAKE_BINARY_DIR}/generated/imgui_gl_shim)
-	file(MAKE_DIRECTORY ${IMGUI_GL_SHIM_DIR}/GL)
-	file(WRITE ${IMGUI_GL_SHIM_DIR}/GL/gl.h "#include <SDL3/SDL_opengl.h>\n")
-
 	add_library(Imgui EXCLUDE_FROM_ALL
 		${EXTERNALS_DIR}/sources/imgui/imgui.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_demo.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_draw.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_tables.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_widgets.cpp
-		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_opengl2.cpp
 		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_sdl3.cpp
+		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_sdlrenderer3.cpp
 	)
 	add_dependencies(${APP_NAME} Imgui)
 	target_include_directories(Imgui SYSTEM PUBLIC
 		${EXTERNALS_DIR}/sources/imgui
 		${EXTERNALS_DIR}/sources/SDL/include
-		${IMGUI_GL_SHIM_DIR}
 	)
 	if(TARGET SDL3::SDL3-static)
 		target_link_libraries(Imgui PRIVATE SDL3::SDL3-static)
@@ -377,22 +371,6 @@ if(IMGUI_ENABLED)
 		${GENERAL_PROJECT_LIBS}
 		Imgui
 	)
-endif()
-
-if(NOT DISABLE_SDL)
-	if(WIN32)
-		set(GENERAL_PROJECT_LIBS
-			${GENERAL_PROJECT_LIBS}
-			opengl32
-		)
-	else()
-		find_library(OPENGL_GL_LIBRARY NAMES GL OpenGL libGL.so.1)
-		if(OPENGL_GL_LIBRARY)
-			set(GENERAL_PROJECT_LIBS ${GENERAL_PROJECT_LIBS} ${OPENGL_GL_LIBRARY})
-		else()
-			set(GENERAL_PROJECT_LIBS ${GENERAL_PROJECT_LIBS} GL)
-		endif()
-	endif()
 endif()
 
 if(WIN32)

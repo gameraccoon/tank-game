@@ -2,6 +2,8 @@
 
 #ifndef DEDICATED_SERVER
 
+#include <functional>
+
 #include "GameData/Render/RenderAccessorGameRef.h"
 
 #include "EngineUtils/Application/ArgumentsParser.h"
@@ -21,7 +23,7 @@ struct GraphicalClient
 {
 	explicit GraphicalClient(ApplicationData& applicationData, int instanceIndex);
 
-	void run(const ArgumentsParser& arguments, const RenderAccessorGameRef& renderAccessorGameRef);
+	void run(const ArgumentsParser& arguments, const RenderAccessorGameRef& renderAccessorGameRef, std::function<void()>&& afterFrameFn);
 
 	TankClientGame game;
 	HAL::Engine& engine;

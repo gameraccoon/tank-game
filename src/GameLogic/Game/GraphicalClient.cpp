@@ -11,11 +11,11 @@ GraphicalClient::GraphicalClient(ApplicationData& applicationData, const int ins
 {
 }
 
-void GraphicalClient::run(const ArgumentsParser& arguments, const RenderAccessorGameRef& renderAccessorGameRef)
+void GraphicalClient::run(const ArgumentsParser& arguments, const RenderAccessorGameRef& renderAccessorGameRef, std::function<void()>&& afterFrameFn)
 {
 	game.preStart(arguments, renderAccessorGameRef);
 	game.initResources();
-	engine.start(); // this call waits until the game is being shut down
+	engine.start(std::move(afterFrameFn)); // this call waits until the game is being shut down
 	game.onGameShutdown();
 }
 

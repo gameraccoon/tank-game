@@ -47,9 +47,6 @@ public:
 public:
 	explicit ApplicationData(int workerThreadsCount, int extraThreadsCount, const std::filesystem::path& workingDirectoryPath, Render render = Render::Enabled);
 
-#ifndef DISABLE_SDL
-	void startRenderThread();
-#endif // !DISABLE_SDL
 	void writeProfilingData();
 	void threadSaveProfileData(size_t threadIndex);
 	void shutdownThreads();
