@@ -6,10 +6,10 @@
 #ifndef DISABLE_SDL
 
 #include <backends/imgui_impl_opengl2.h>
-#include <backends/imgui_impl_sdl2.h>
+#include <backends/imgui_impl_sdl3.h>
 #include <imgui.h>
-#include <SDL.h>
-#include <SDL_opengl.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
 
 #include "EngineCommon/Types/TemplateHelpers.h"
 
@@ -73,12 +73,12 @@ void ImguiSystem::update()
 
 		for (SDL_Event& sdlEvent : mEngine.getLastFrameEvents())
 		{
-			ImGui_ImplSDL2_ProcessEvent(&sdlEvent);
+			ImGui_ImplSDL3_ProcessEvent(&sdlEvent);
 		}
 
 		// start the imgui frame
 		ImGui_ImplOpenGL2_NewFrame();
-		ImGui_ImplSDL2_NewFrame();
+		ImGui_ImplSDL3_NewFrame();
 		ImGui::NewFrame();
 
 		// update the window hierarchy
@@ -119,7 +119,7 @@ void ImguiSystem::init()
 	ImGui::StyleColorsDark();
 
 	// Setup Platform/Renderer bindings
-	ImGui_ImplSDL2_InitForOpenGL(mEngine.getRawWindow(), mEngine.getRawGlContext());
+	ImGui_ImplSDL3_InitForOpenGL(mEngine.getRawWindow(), mEngine.getRawGlContext());
 	ImGui_ImplOpenGL2_Init();
 }
 
@@ -127,7 +127,7 @@ void ImguiSystem::shutdown()
 {
 	SCOPED_PROFILER("ImguiSystem::shutdown");
 	ImGui_ImplOpenGL2_Shutdown();
-	ImGui_ImplSDL2_Shutdown();
+	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext();
 }
 

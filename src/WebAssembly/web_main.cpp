@@ -4,7 +4,7 @@
 
 #include <raccoon-ecs/error_handling.h>
 #ifndef DISABLE_SDL
-#include <SDL_events.h>
+#include <SDL3/SDL_events.h>
 #endif // DISABLE_SDL
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>

@@ -43,7 +43,7 @@ set(BIN_PLATFORM "x64")
 set(BUILD_SHARED_LIBS FALSE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-set(SDL2IMAGE_INSTALL OFF CACHE BOOL "" FORCE)
+set(SDL3IMAGE_INSTALL OFF CACHE BOOL "" FORCE)
 
 file(STRINGS "${GAME_BASE_DIR}/VersionInfo" EXECUTABLE_VERSION)
 file(STRINGS "${GAME_BASE_DIR}/BuildNum" BUILD_NUMBER)
@@ -195,21 +195,23 @@ endif()
 
 if(NOT DISABLE_SDL)
 	if(WEB_BUILD)
-		# For web build we need to use SDL2, SDL2_image and SDL2_mixer ports for Emscripten
-		set(USE_FLAGS "-sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sSDL2_IMAGE_FORMATS='[\"png\"]' -sUSE_SDL_MIXER=2")
+		# For web build we need to use SDL3 ports for Emscripten
+		set(USE_FLAGS "-sUSE_SDL=3")
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${USE_FLAGS}")
 		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${USE_FLAGS}")
 		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${USE_FLAGS}")
 	else()
-		# SDL2
+		# SDL3
 		add_subdirectory(${EXTERNALS_DIR}/sources/SDL EXCLUDE_FROM_ALL)
 		include_directories(${EXTERNALS_DIR}/sources/SDL/include)
 
-		#SDL_image
+		#SDL3_image
+		set(SDLIMAGE_VENDORED ON CACHE BOOL "" FORCE)
 		add_subdirectory(${EXTERNALS_DIR}/sources/SDL_image EXCLUDE_FROM_ALL)
 		include_directories(${EXTERNALS_DIR}/sources/SDL_image/include)
 
-		#SDL_mixer
+		#SDL3_mixer
+		set(SDLMIXER_VENDORED ON CACHE BOOL "" FORCE)
 		add_subdirectory(${EXTERNALS_DIR}/sources/SDL_mixer EXCLUDE_FROM_ALL)
 		include_directories(${EXTERNALS_DIR}/sources/SDL_mixer/include)
 	endif()
@@ -277,7 +279,7 @@ if(IMGUI_ENABLED)
 		${EXTERNALS_DIR}/sources/imgui/imgui_tables.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_widgets.cpp
 		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_opengl2.cpp
-		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_sdl2.cpp
+		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_sdl3.cpp
 	)
 	add_dependencies(${APP_NAME} Imgui)
 	include_directories(SYSTEM ${EXTERNALS_DIR}/sources/imgui)
@@ -342,16 +344,14 @@ if(NOT DISABLE_SDL)
 	if(NOT WEB_BUILD)
 		set(GENERAL_PROJECT_LIBS
 			${GENERAL_PROJECT_LIBS}
-			SDL2::SDL2-static
-			SDL2_image
-			SDL2_mixer
-			SDL2main
+			SDL3::SDL3-static
+			SDL3_image::SDL3_image
+			SDL3_mixer::SDL3_mixer
 		)
 	else()
 		set(GENERAL_PROJECT_LIBS
 			${GENERAL_PROJECT_LIBS}
-			SDL2
-			SDL2_mixer
+			SDL3::SDL3
 		)
 	endif()
 endif()
@@ -370,12 +370,12 @@ if(NOT DISABLE_SDL)
 			opengl32
 		)
 	else()
-		set(GENERAL_PROJECT_LIBS
-			${GENERAL_PROJECT_LIBS}
-			${SDL2_LIBRARY}
-			${SDL2_IMAGE_LIBRARY}
-			GL
-		)
+		find_library(OPENGL_GL_LIBRARY NAMES GL OpenGL libGL.so.1)
+		if(OPENGL_GL_LIBRARY)
+			set(GENERAL_PROJECT_LIBS ${GENERAL_PROJECT_LIBS} ${OPENGL_GL_LIBRARY})
+		else()
+			set(GENERAL_PROJECT_LIBS ${GENERAL_PROJECT_LIBS} GL)
+		endif()
 	endif()
 endif()
 

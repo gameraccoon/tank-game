@@ -1,6 +1,6 @@
 [submodule "external/sources/imgui"]
 	path = external/sources/imgui
-	url = git@github.com:gameraccoon/imgui.git
+	url = https://github.com/ocornut/imgui.git
 [submodule "external/sources/soa-sort"]
 	path = external/sources/soa-sort
 	url = git@github.com:gameraccoon/soa-sort.git
@@ -12,13 +12,13 @@
 	url = git@github.com:gameraccoon/concurrentqueue.git
 [submodule "external/sources/SDL"]
 	path = external/sources/SDL
-	url = git@github.com:gameraccoon/SDL.git
+	url = https://github.com/libsdl-org/SDL.git
 [submodule "external/sources/SDL_image"]
 	path = external/sources/SDL_image
-	url = git@github.com:gameraccoon/SDL_image.git
+	url = https://github.com/libsdl-org/SDL_image.git
 [submodule "external/sources/SDL_mixer"]
 	path = external/sources/SDL_mixer
-	url = git@github.com:gameraccoon/SDL_mixer.git
+	url = https://github.com/libsdl-org/SDL_mixer.git
 [submodule "external/sources/GameNetworkingSockets"]
 	path = external/sources/GameNetworkingSockets
 	url = git@github.com:ValveSoftware/GameNetworkingSockets.git
