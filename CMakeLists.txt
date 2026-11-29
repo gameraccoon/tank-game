@@ -89,6 +89,9 @@ endif()
 
 if(WEB_BUILD)
 	add_definitions(-DWEB_BUILD)
+	if(NOT DISABLE_SDL)
+		add_definitions(-DSDL_MAIN_USE_CALLBACKS)
+	endif()
 endif()
 
 if(BUILD_AUTO_TESTS)

@@ -1,14 +1,21 @@
 #include "EngineCommon/precomp.h"
 
+#ifndef DISABLE_SDL
+#ifndef SDL_MAIN_USE_CALLBACKS
+#define SDL_MAIN_USE_CALLBACKS
+#endif
+#endif
+
 #include <iostream>
+#include <memory>
+#include <optional>
 
 #include <raccoon-ecs/error_handling.h>
 #ifndef DISABLE_SDL
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_main.h>
 #endif // DISABLE_SDL
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif // __EMSCRIPTEN__
 
 #include "EngineCommon/Random/Random.h"
 
@@ -29,41 +36,160 @@
 
 #include "AutoTests/AutoTests.h"
 
-struct EmscriptenLoopData
+namespace
 {
-#ifndef DISABLE_SDL
-	std::unique_ptr<GraphicalClient> client;
-	TankClientGame* game;
-	ResourceManager* resourceManager;
-	std::function<void()> renderFn;
-#else
-	std::unique_ptr<TankClientGame> game;
-#endif // DISABLE_SDL
-	HAL::GameLoopRunner gameLoopRunner;
-};
-
-static void mainLoopBody(void* data)
-{
-	EmscriptenLoopData& loopData = *static_cast<EmscriptenLoopData*>(data);
-
-	const bool shouldQuit = loopData.game->shouldQuitGame();
-	if (!shouldQuit)
+	struct WebAppState
 	{
 #ifndef DISABLE_SDL
-		loopData.client->engine.parseEvents();
-		loopData.gameLoopRunner.loopBodyFn(*loopData.game, [&engine = loopData.client->engine, &renderFn = loopData.renderFn, &resourceManager = *loopData.resourceManager]() {
-			resourceManager.runThreadTasks(Resource::Thread::Loading);
-			renderFn();
-		});
+		std::unique_ptr<ApplicationData> applicationData;
+		std::unique_ptr<GraphicalClient> client;
+		TankClientGame* game = nullptr;
+		std::function<void()> renderFn;
 #else
-		loopData.gameLoopRunner.loopBodyFn(*loopData.game);
+		std::unique_ptr<ApplicationData> applicationData;
+		std::unique_ptr<TankClientGame> game;
 #endif // DISABLE_SDL
+		HAL::GameLoopRunner gameLoopRunner;
+	};
+
+#ifndef DISABLE_SDL
+	SDL_AppResult FailInit(const char* message)
+	{
+		LogError(LOG_BACKEND, "%s: %s", message, SDL_GetError());
+		return SDL_APP_FAILURE;
+	}
+#endif // DISABLE_SDL
+}
+
+#ifndef DISABLE_SDL
+
+SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[])
+{
+	INITIALIZE_STRING_IDS();
+
+	Random::gGlobalGenerator = Random::GlobalGeneratorType(std::random_device()());
+
+	ArgumentsParser arguments(argc, argv);
+
+	if (ConsoleCommands::TryExecuteQuickConsoleCommands(arguments))
+	{
+		return SDL_APP_SUCCESS;
+	}
+
+#ifdef BUILD_AUTO_TESTS
+	if (arguments.hasArgument("autotests"))
+	{
+		return AutoTests::RunTests(arguments) ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+	}
+#endif // BUILD_AUTO_TESTS
+
+#ifdef MATCHMAKER_ADDRESS
+	const std::string matchmakerAddress = #MATCHMAKER_ADDRESS;
+	LogInfo(LOG_BACKEND, "Connecting to the matchmaker address '%s'", matchmakerAddress.c_str());
+	const std::optional<std::string> address = MatchmakingClient::ReceiveServerAddressFromMatchmaker(matchmakerAddress);
+
+	if (address.has_value())
+	{
+		arguments.manuallySetArgument("connect", address.value());
 	}
 	else
 	{
-		emscripten_cancel_main_loop();
+		return SDL_APP_FAILURE;
+	}
+#endif
+
+	auto state = std::make_unique<WebAppState>();
+	state->applicationData = std::make_unique<ApplicationData>(
+		0,
+		0,
+		std::filesystem::current_path(),
+		ApplicationData::Render::Enabled
+	);
+
+	state->applicationData->renderThread.setAmountOfRenderedGameInstances(1);
+	const RenderAccessorGameRef renderAccessor(state->applicationData->renderThread.getAccessor(), 0);
+
+	state->client = std::make_unique<GraphicalClient>(*state->applicationData, 0);
+	state->game = &state->client->game;
+	state->renderFn = [applicationData = state->applicationData.get(), &engine = state->client->engine]() {
+		applicationData->renderThread.runInMainThread(
+			applicationData->renderThread.getAccessor(),
+			applicationData->resourceManager,
+			engine
+		);
+	};
+
+	state->game->preStart(arguments, renderAccessor);
+	state->game->initResources();
+
+	*appstate = state.release();
+	return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event)
+{
+	auto* state = static_cast<WebAppState*>(appstate);
+	if (state == nullptr || event == nullptr)
+	{
+		return SDL_APP_CONTINUE;
+	}
+
+	if (state->client != nullptr)
+	{
+		state->client->engine.processEvent(*event);
+	}
+
+	return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppIterate(void* appstate)
+{
+	auto* state = static_cast<WebAppState*>(appstate);
+	if (state == nullptr || state->game == nullptr)
+	{
+		return SDL_APP_SUCCESS;
+	}
+
+	if (state->game->shouldQuitGame())
+	{
+		return SDL_APP_SUCCESS;
+	}
+
+	state->gameLoopRunner.loopBodyFn(
+		*state->game,
+		[state] {
+			state->applicationData->resourceManager.runThreadTasks(Resource::Thread::Loading);
+			if (state->renderFn)
+			{
+				state->renderFn();
+			}
+		}
+	);
+
+	return state->game->shouldQuitGame() ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+}
+
+void SDL_AppQuit(void* appstate, SDL_AppResult)
+{
+	std::unique_ptr<WebAppState> state(static_cast<WebAppState*>(appstate));
+	if (state == nullptr)
+	{
+		return;
+	}
+
+	if (state->game != nullptr)
+	{
+		state->game->onGameShutdown();
+	}
+
+	if (state->applicationData != nullptr)
+	{
+		state->applicationData->shutdownThreads();
+		state->applicationData->writeProfilingData();
 	}
 }
+
+#else // DISABLE_SDL
 
 int main(const int argc, char** argv)
 {
@@ -104,38 +230,24 @@ int main(const int argc, char** argv)
 		0,
 		0,
 		std::filesystem::current_path(),
-#ifdef DISABLE_SDL
 		ApplicationData::Render::Disabled
-#else
-		ApplicationData::Render::Enabled
-#endif // DISABLE_SDL
 	);
 
-	std::optional<RenderAccessorGameRef> renderAccessor;
-	EmscriptenLoopData loopData;
-#ifndef DISABLE_SDL
-	applicationData.renderThread.setAmountOfRenderedGameInstances(1);
-	renderAccessor = RenderAccessorGameRef(applicationData.renderThread.getAccessor(), 0);
+	TankClientGame game(nullptr, applicationData.resourceManager, applicationData.threadPool, 0);
+	game.preStart(arguments, std::optional<RenderAccessorGameRef>{});
+	game.initResources();
 
-	loopData.client = std::make_unique<GraphicalClient>(applicationData, 0);
-	loopData.game = &loopData.client->game;
-	// we need to manager the render "thread" in the main loop for emscripten
-	loopData.renderFn = [&client = *loopData.client, &applicationData]() {
-		applicationData.renderThread.runInMainThread(applicationData.renderThread.getAccessor(), applicationData.resourceManager, client.engine);
-	};
-	loopData.resourceManager = &applicationData.resourceManager;
-#else
-	loopData.game = std::make_unique<TankClientGame>(nullptr, applicationData.resourceManager, applicationData.threadPool, 0);
-#endif // DISABLE_SDL
+	HAL::GameLoopRunner gameLoopRunner;
+	while (!game.shouldQuitGame())
+	{
+		gameLoopRunner.loopBodyFn(game);
+	}
 
-	loopData.game->preStart(arguments, renderAccessor);
-	loopData.game->initResources();
-	emscripten_set_main_loop_arg(mainLoopBody, &loopData, 0, 1); // blocking call
-	loopData.game->onGameShutdown();
-
-	applicationData.shutdownThreads(); // this call waits for the threads to be joined
-
-	applicationData.writeProfilingData(); // this call waits for the data to be written to the files
+	game.onGameShutdown();
+	applicationData.shutdownThreads();
+	applicationData.writeProfilingData();
 
 	return 0;
 }
+
+#endif // DISABLE_SDL
