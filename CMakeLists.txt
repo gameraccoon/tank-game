@@ -174,6 +174,9 @@ add_folder_as_library(${ENGINE_SRC_DIR}/HAL Hal)
 add_folder_as_library(${ENGINE_SRC_DIR}/EngineLogic EngineLogic)
 # ECS systems and glue code (specific to one game)
 add_folder_as_library(${GAME_SRC_DIR}/GameLogic GameLogic)
+if(IMGUI_ENABLED)
+	target_link_libraries(GameLogic PUBLIC Imgui)
+endif()
 if(BUILD_AUTO_TESTS)
 	# Automatic tests that run predefined scenarios and validate against checklists
 	add_folder_as_library(${GAME_SRC_DIR}/AutoTests AutoTests)
@@ -272,6 +275,10 @@ target_compile_options(AngelScript PRIVATE ${EXTERNALS_CXX_FLAGS})
 
 # ImGui
 if(IMGUI_ENABLED)
+	set(IMGUI_GL_SHIM_DIR ${CMAKE_BINARY_DIR}/generated/imgui_gl_shim)
+	file(MAKE_DIRECTORY ${IMGUI_GL_SHIM_DIR}/GL)
+	file(WRITE ${IMGUI_GL_SHIM_DIR}/GL/gl.h "#include <SDL3/SDL_opengl.h>\n")
+
 	add_library(Imgui EXCLUDE_FROM_ALL
 		${EXTERNALS_DIR}/sources/imgui/imgui.cpp
 		${EXTERNALS_DIR}/sources/imgui/imgui_demo.cpp
@@ -282,7 +289,16 @@ if(IMGUI_ENABLED)
 		${EXTERNALS_DIR}/sources/imgui/backends/imgui_impl_sdl3.cpp
 	)
 	add_dependencies(${APP_NAME} Imgui)
-	include_directories(SYSTEM ${EXTERNALS_DIR}/sources/imgui)
+	target_include_directories(Imgui SYSTEM PUBLIC
+		${EXTERNALS_DIR}/sources/imgui
+		${EXTERNALS_DIR}/sources/SDL/include
+		${IMGUI_GL_SHIM_DIR}
+	)
+	if(TARGET SDL3::SDL3-static)
+		target_link_libraries(Imgui PRIVATE SDL3::SDL3-static)
+	elseif(TARGET SDL3::SDL3)
+		target_link_libraries(Imgui PRIVATE SDL3::SDL3)
+	endif()
 	target_compile_options(Imgui PRIVATE ${EXTERNALS_CXX_FLAGS})
 endif()
 
