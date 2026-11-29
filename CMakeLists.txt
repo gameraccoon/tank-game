@@ -200,11 +200,41 @@ endif()
 
 if(NOT DISABLE_SDL)
 	if(WEB_BUILD)
-		# For web build we need to use SDL3 ports for Emscripten
-		set(USE_FLAGS "-sUSE_SDL=3")
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${USE_FLAGS}")
-		set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${USE_FLAGS}")
-		set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${USE_FLAGS}")
+		# Build SDL3 and its satellite libraries from source for Emscripten.
+		# SDL3_image/SDL3_mixer ports are not provided by current emsdk like SDL2.
+		set(SDL_STATIC ON CACHE BOOL "" FORCE)
+		set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+		set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+		set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+		set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+		add_subdirectory(${EXTERNALS_DIR}/sources/SDL EXCLUDE_FROM_ALL)
+		include_directories(${EXTERNALS_DIR}/sources/SDL/include)
+
+		#SDL3_image
+		set(SDLIMAGE_VENDORED ON CACHE BOOL "" FORCE)
+		set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_INSTALL OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+		set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+		add_subdirectory(${EXTERNALS_DIR}/sources/SDL_image EXCLUDE_FROM_ALL)
+		include_directories(${EXTERNALS_DIR}/sources/SDL_image/include)
+
+		#SDL3_mixer
+		set(SDLMIXER_VENDORED ON CACHE BOOL "" FORCE)
+		set(SDLMIXER_OPUS OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_FLAC_LIBFLAC OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_WAVPACK OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_GME OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_MOD_XMP OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_MP3_MPG123 OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_INSTALL OFF CACHE BOOL "" FORCE)
+		set(SDLMIXER_SAMPLES OFF CACHE BOOL "" FORCE)
+		add_subdirectory(${EXTERNALS_DIR}/sources/SDL_mixer EXCLUDE_FROM_ALL)
+		include_directories(${EXTERNALS_DIR}/sources/SDL_mixer/include)
 	else()
 		# SDL3
 		add_subdirectory(${EXTERNALS_DIR}/sources/SDL EXCLUDE_FROM_ALL)
@@ -364,7 +394,9 @@ if(NOT DISABLE_SDL)
 	else()
 		set(GENERAL_PROJECT_LIBS
 			${GENERAL_PROJECT_LIBS}
-			SDL3::SDL3
+			SDL3::SDL3-static
+			SDL3_image::SDL3_image
+			SDL3_mixer::SDL3_mixer
 		)
 	endif()
 endif()
