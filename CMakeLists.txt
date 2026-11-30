@@ -200,6 +200,12 @@ endif()
 
 if(NOT DISABLE_SDL)
 	if(WEB_BUILD)
+		# Emscripten serves from the build dir; generate the HTML shell.
+		set(CMAKE_EXECUTABLE_SUFFIX ".html" CACHE INTERNAL "")
+		# SDL3 Emscripten canvas/keyboard hints (used by SDL_Init; harmless on other platforms).
+		set(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR "#canvas" CACHE STRING "" FORCE)
+		set(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT "#canvas" CACHE STRING "" FORCE)
+
 		# Build SDL3 and its satellite libraries from source for Emscripten.
 		# SDL3_image/SDL3_mixer ports are not provided by current emsdk like SDL2.
 		set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -253,7 +259,28 @@ if(NOT DISABLE_SDL)
 endif()
 
 if(WEB_BUILD)
-	set_target_properties(${APP_NAME} PROPERTIES LINK_FLAGS "--preload-file resources -s ASSERTIONS=1")
+	set(WEB_SHELL "${CMAKE_CURRENT_SOURCE_DIR}/resources/web-assets/GameMain.html")
+	# Do not set VERSION/SOVERSION here: even an empty value makes CMake treat the
+	# executable as versioned and emit "GameMain.html-" plus a symlink, which breaks
+	# Emscripten's sidecar naming. Without them the output is exactly GameMain.html
+	# and Emscripten writes GameMain.js/GameMain.wasm/GameMain.data next to it.
+	set_target_properties(${APP_NAME} PROPERTIES
+		OUTPUT_NAME "GameMain"
+		SUFFIX ".html"
+		LINK_FLAGS "--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/resources@/resources --shell-file ${WEB_SHELL} -s ALLOW_MEMORY_GROWTH=1 -s ASSERTIONS=1"
+	)
+	target_link_options(${APP_NAME} PRIVATE "SHELL:-s EXIT_RUNTIME=0")
+	# The shell is only referenced from link flags, so tell CMake to relink when it changes.
+	set_property(TARGET ${APP_NAME} APPEND PROPERTY LINK_DEPENDS "${WEB_SHELL}")
+	# Remove artifacts left behind by earlier builds that used a versioned name.
+	add_custom_command(TARGET ${APP_NAME} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E rm -f
+			"${GAME_BIN_DIR}/GameMain.html-"
+			"${GAME_BIN_DIR}/GameMain.data.bak"
+			"${GAME_BIN_DIR}/GameMain.wasm.bak"
+		COMMENT "Cleaning stale web build artifacts"
+		VERBATIM
+	)
 endif()
 
 # Lua
@@ -299,6 +326,11 @@ target_compile_options(Lua PRIVATE ${EXTERNALS_C_FLAGS})
 add_definitions(-DANGELSCRIPT_EXPORT -DAS_MAX_PORTABILITY)
 file(GLOB_RECURSE ANGEL_SCRIPT_SRC RELATIVE "" FOLLOW_SYMLINKS "${EXTERNALS_DIR}/sources/angelscript_2.37.0/sdk/angelscript/source/*.cpp")
 file(GLOB_RECURSE ANGEL_SCRIPT_ADDON_SRC RELATIVE "" FOLLOW_SYMLINKS "${EXTERNALS_DIR}/sources/angelscript_2.37.0/sdk/add_on/*")
+# The autowrapper generator is a standalone tool with its own main(). Including it
+# in the library lets the linker satisfy main() with the generator on Emscripten
+# (where the entry point is resolved from libraries), so the game just prints the
+# generated header and exits.
+list(FILTER ANGEL_SCRIPT_ADDON_SRC EXCLUDE REGEX "/autowrapper/generator/")
 add_library(AngelScript ${ANGEL_SCRIPT_SRC} ${ANGEL_SCRIPT_ADDON_SRC} ${EXTERNALS_DIR}/sources/angelscript_2.37.0/sdk/angelscript/source/as_callfunc_arm64_gcc.S)
 add_dependencies(${APP_NAME} AngelScript)
 include_directories(SYSTEM ${EXTERNALS_DIR}/sources/angelscript_2.37.0/sdk/angelscript/include)
@@ -427,14 +459,21 @@ endif()
 
 target_link_libraries(${APP_NAME} ${GENERAL_PROJECT_LIBS})
 
-set_target_properties(${APP_NAME} PROPERTIES
-	VERSION "${EXECUTABLE_VERSION}.${BUILD_NUMBER}"
-	SOVERSION ${BUILD_NUMBER}
-	EXPORT_NAME ${EXECUTABLE_NAME}
-	ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${ads_PlatformDir}/lib"
-	LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${ads_PlatformDir}/lib"
-	RUNTIME_OUTPUT_DIRECTORY "${GAME_BIN_DIR}"
-)
+if(WEB_BUILD)
+	set_target_properties(${APP_NAME} PROPERTIES
+		EXPORT_NAME ${EXECUTABLE_NAME}
+		RUNTIME_OUTPUT_DIRECTORY "${GAME_BIN_DIR}"
+	)
+else()
+	set_target_properties(${APP_NAME} PROPERTIES
+		VERSION "${EXECUTABLE_VERSION}.${BUILD_NUMBER}"
+		SOVERSION ${BUILD_NUMBER}
+		EXPORT_NAME ${EXECUTABLE_NAME}
+		ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${ads_PlatformDir}/lib"
+		LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${ads_PlatformDir}/lib"
+		RUNTIME_OUTPUT_DIRECTORY "${GAME_BIN_DIR}"
+	)
+endif()
 
 # Unit tests
 if(BUILD_UNIT_TESTS)

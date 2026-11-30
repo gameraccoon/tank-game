@@ -47,6 +47,9 @@ log.txt
 *.cache
 /bin
 /build
+/build-*
 /package
+/logs
+/imgui.ini
 __pycache__
 /cmake-build-*

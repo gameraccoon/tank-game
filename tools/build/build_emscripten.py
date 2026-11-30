@@ -46,4 +46,8 @@ result = subprocess.run([
 if result.returncode != 0:
     raise Exception('CMake build failed')
 
-os.system('cp -r ../../resources/web-assets/* ../../bin/')
+print()
+print('Web build finished.')
+print('Serve it over HTTP (file:// cannot load .wasm):')
+print('  python3 -m http.server 8000 --directory bin')
+print('  open http://localhost:8000/GameMain.html')

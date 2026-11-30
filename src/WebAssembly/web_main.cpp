@@ -19,6 +19,8 @@
 
 #include "EngineCommon/Random/Random.h"
 
+#include "GameData/LogCategories.h"
+
 #include "HAL/Network/ConnectionManager.h"
 
 #include "EngineUtils/Application/ArgumentsParser.h"
@@ -53,7 +55,7 @@ namespace
 	};
 
 #ifndef DISABLE_SDL
-	SDL_AppResult FailInit(const char* message)
+	[[maybe_unused]] SDL_AppResult FailInit(const char* message)
 	{
 		LogError(LOG_BACKEND, "%s: %s", message, SDL_GetError());
 		return SDL_APP_FAILURE;

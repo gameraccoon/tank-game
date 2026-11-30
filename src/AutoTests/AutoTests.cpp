@@ -2,6 +2,7 @@
 
 #include "AutoTests/AutoTests.h"
 
+#include <exception>
 #include <iostream>
 
 #include <raccoon-ecs/error_handling.h>
