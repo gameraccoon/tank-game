@@ -8,14 +8,6 @@
 			"includes": [
 				"\"GameData/EcsDefinitions.h\""
 			]
-		},
-		{
-			"name": "clientConnectionId",
-			"type": "ConnectionId",
-			"default": " = InvalidConnectionId",
-			"includes": [
-				"\"EngineData/Network/ConnectionId.h\""
-			]
 		}
 	]
 }

@@ -20,6 +20,13 @@ void PopulateInputHistorySystem::update()
 {
 	SCOPED_PROFILER("PopulateInputHistorySystem::update");
 
+	if (!mWorldHolder.hasDynamicWorldLayer())
+	{
+		// don't process the system when we don't have a world we modify yet
+		// e.g. before we got the first snapshot of the world from the server
+		return;
+	}
+
 	WorldLayer& world = mWorldHolder.getDynamicWorldLayer();
 
 	const auto [time] = world.getWorldComponents().getComponents<const TimeComponent>();
@@ -32,6 +39,7 @@ void PopulateInputHistorySystem::update()
 
 	for (u32 i = 0; i < updatesThisFrame; ++i)
 	{
+		LogInfo(LOG_LOCAL_DEBUGGING, "PopulateInputHistorySystem %u", lastUpdateIndex + i + 1);
 		mGameStateRewinder.setInputForUpdate(lastUpdateIndex + i + 1, gameplayInputState);
 	}
 }

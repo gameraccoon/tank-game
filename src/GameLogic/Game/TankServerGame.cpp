@@ -4,10 +4,12 @@
 
 #include "GameData/ComponentRegistration/ComponentFactoryRegistration.h"
 #include "GameData/ComponentRegistration/ComponentJsonSerializerRegistration.h"
+#include "GameData/Components/CachedRenderDataComponent.generated.h"
 #include "GameData/Components/ReceivedNetworkMessagesComponent.generated.h"
 #include "GameData/Components/RenderAccessorComponent.generated.h"
 #include "GameData/Components/ServerConnectionsComponent.generated.h"
 #include "GameData/Components/ServerNetworkInterfaceComponent.generated.h"
+#include "GameData/Components/StateMachineComponent.generated.h"
 #include "GameData/Components/TimeComponent.generated.h"
 
 #include "HAL/Base/Engine.h"
@@ -19,6 +21,7 @@
 
 #include "EngineLogic/Render/RenderAccessor.h"
 
+#include "GameLogic/Initialization/StateMachines.h"
 #include "GameLogic/Systems/AnimationSystem.h"
 #include "GameLogic/Systems/ApplyGameplayCommandsSystem.h"
 #include "GameLogic/Systems/CharacterStateSystem.h"
@@ -32,8 +35,7 @@
 #include "GameLogic/Systems/RenderSystem.h"
 #include "GameLogic/Systems/ResourceStreamingSystem.h"
 #include "GameLogic/Systems/SaveCommandsToHistorySystem.h"
-#include "GameLogic/Systems/ServerCommandsSendSystem.h"
-#include "GameLogic/Systems/ServerMovesSendSystem.h"
+#include "GameLogic/Systems/ServerFrameStateSendSystem.h"
 #include "GameLogic/Systems/ServerNetworkConnectionSystem.h"
 #include "GameLogic/Systems/ServerNetworkMessageSystem.h"
 #include "GameLogic/Systems/ShootingSystem.h"
@@ -52,7 +54,7 @@ void TankServerGame::preStart(const ArgumentsParser& arguments, std::optional<Re
 
 	mServerPort = static_cast<u16>(arguments.getIntArgumentValue("open-port").getValueOr(14436));
 
-	getWorldHolder().setDynamicWorld(mGameStateRewinder.getDynamicWorld(mGameStateRewinder.getTimeData().lastFixedUpdateIndex));
+	getWorldHolder().setDynamicWorld(mGameStateRewinder.getFirstAuthoritativeDynamicWorld());
 
 	const bool shouldRender = renderAccessor.has_value();
 
@@ -75,6 +77,14 @@ void TankServerGame::preStart(const ArgumentsParser& arguments, std::optional<Re
 		networkInterface->setNetwork(HAL::ServerNonRecordableNetworkInterface(getConnectionManager()));
 	}
 	getWorldHolder().getGameData().getGameComponents().addComponent<ReceivedNetworkMessagesComponent>();
+
+	{
+		auto* sm = getGameData().getGameComponents().getOrAddComponent<StateMachineComponent>();
+		// ToDo: make an editor not to hardcode SM data
+		StateMachines::RegisterStateMachines(sm);
+	}
+
+	getWorldHolder().getGameData().getGameComponents().getOrAddComponent<CachedRenderDataComponent>();
 
 	Game::preStart(arguments);
 }
@@ -111,8 +121,8 @@ void TankServerGame::fixedTimeUpdate(const float dt)
 
 	const auto [time] = getWorldHolder().getDynamicWorldLayer().getWorldComponents().getComponents<const TimeComponent>();
 	const u32 thisUpdateIdx = time->getValue()->lastFixedUpdateIndex + 1;
-	mGameStateRewinder.advanceSimulationToNextUpdate(thisUpdateIdx);
-	getWorldHolder().setDynamicWorld(mGameStateRewinder.getDynamicWorld(thisUpdateIdx));
+	mGameStateRewinder.advanceAuthoritativeUpdateToNextUpdate(thisUpdateIdx);
+	getWorldHolder().setDynamicWorld(mGameStateRewinder.getFirstAuthoritativeDynamicWorld());
 
 	Game::fixedTimeUpdate(dt);
 }
@@ -151,8 +161,7 @@ void TankServerGame::initSystems([[maybe_unused]] const bool shouldRender)
 	getGameLogicSystemsManager().registerSystem<AnimationSystem>(getWorldHolder());
 	getGameLogicSystemsManager().registerSystem<SaveCommandsToHistorySystem>(getWorldHolder(), mGameStateRewinder);
 
-	getPostFrameSystemsManager().registerSystem<ServerMovesSendSystem>(getWorldHolder(), mGameStateRewinder);
-	getPostFrameSystemsManager().registerSystem<ServerCommandsSendSystem>(getWorldHolder(), mGameStateRewinder);
+	getPostFrameSystemsManager().registerSystem<ServerFrameStateSendSystem>(getWorldHolder(), mGameStateRewinder);
 	getPostFrameSystemsManager().registerSystem<ResourceStreamingSystem>(getWorldHolder(), getResourceManager());
 
 #ifndef DISABLE_SDL

@@ -53,7 +53,7 @@ TEST(ConnectionAcceptedMessage, HistoryWithEnoughOldRecords_ConnectionAcceptedMe
 	const auto clientGame = CreateClientGameInstance();
 	for (u32 i = 0; i < 19; ++i)
 	{
-		clientGame->stateRewinder.advanceSimulationToNextUpdate(i + 1);
+		clientGame->stateRewinder.advanceAuthoritativeUpdateToNextUpdate(i + 1);
 		clientGame->stateRewinder.getTimeData().fixedUpdate(0.033f, 1);
 	}
 

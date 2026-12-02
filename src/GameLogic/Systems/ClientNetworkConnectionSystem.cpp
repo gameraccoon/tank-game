@@ -2,7 +2,7 @@
 
 #include "GameLogic/Systems/ClientNetworkConnectionSystem.h"
 
-#include "GameData/Components/ClientGameDataComponent.generated.h"
+#include "GameData/Components/ClientConnectionComponent.generated.h"
 #include "GameData/Components/ClientNetworkInterfaceComponent.generated.h"
 #include "GameData/GameData.h"
 #include "GameData/LogCategories.h"
@@ -29,25 +29,24 @@ void ClientNetworkConnectionSystem::update()
 {
 	SCOPED_PROFILER("ClientNetworkConnectionSystem::update");
 
-	WorldLayer& world = mWorldHolder.getDynamicWorldLayer();
 	GameData& gameData = mWorldHolder.getGameData();
 
 	auto [networkInterface] = gameData.getGameComponents().getComponents<ClientNetworkInterfaceComponent>();
-	auto [clientGameData] = world.getWorldComponents().getComponents<ClientGameDataComponent>();
+	ClientConnectionComponent* clientConnection = gameData.getGameComponents().getOrAddComponent<ClientConnectionComponent>();
 
-	if (!networkInterface->getNetwork().isValid() || clientGameData == nullptr)
+	if (!networkInterface->getNetwork().isValid())
 	{
 		return;
 	}
 
-	ConnectionId connectionId = clientGameData->getClientConnectionId();
+	ConnectionId connectionId = clientConnection->getClientConnectionId();
 	if (connectionId == InvalidConnectionId || !networkInterface->getNetwork().isServerConnectionOpen(connectionId))
 	{
 		const auto result = networkInterface->getNetworkRef().connectToServer(mServerAddress);
 		if (result.status == HAL::ConnectionManager::ConnectResult::Status::Success)
 		{
 			connectionId = result.connectionId;
-			clientGameData->setClientConnectionId(connectionId);
+			clientConnection->setClientConnectionId(connectionId);
 
 			LogInfo(LOG_CLIENT_LIFETIME, "Telling the server that we want to connect");
 			networkInterface->getNetworkRef().sendMessageToServer(

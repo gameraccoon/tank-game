@@ -37,9 +37,11 @@ protected:
 private:
 	void initSystems();
 	void consumeNetworkMessages();
+	void processCorrections();
 	void correctUpdates(u32 firstUpdateToResimulateIdx);
 	void removeOldUpdates();
-	void processCorrections();
+
+	void initializeGame(const ArgumentsParser& arguments, std::optional<RenderAccessorGameRef> renderAccessor);
 
 private:
 	GameStateRewinder mGameStateRewinder{ GameStateRewinder::HistoryType::Client, getComponentFactory() };

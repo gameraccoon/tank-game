@@ -1,0 +1,14 @@
+{
+	"description": "Game component that stores client-side info about the connection",
+	"flags": ["transient"],
+	"attributes": [
+		{
+			"name": "clientConnectionId",
+			"type": "ConnectionId",
+			"default": " = InvalidConnectionId",
+			"includes": [
+				"\"EngineData/Network/ConnectionId.h\""
+			]
+		}
+	]
+}

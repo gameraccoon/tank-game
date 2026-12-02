@@ -14,8 +14,7 @@
 
 #include "GameUtils/Network/Messages/ServerClient/ConnectionAcceptedMessage.h"
 #include "GameUtils/Network/Messages/ServerClient/DisconnectMessage.h"
-#include "GameUtils/Network/Messages/ServerClient/GameplayCommandsMessage.h"
-#include "GameUtils/Network/Messages/ServerClient/MovesMessage.h"
+#include "GameUtils/Network/Messages/ServerClient/FrameStateMessage.h"
 #include "GameUtils/Network/Messages/ServerClient/WorldSnapshotMessage.h"
 #include "GameUtils/SharedManagers/WorldHolder.h"
 
@@ -38,15 +37,12 @@ void ClientNetworkMessageSystem::update()
 
 	GameData& gameData = mWorldHolder.getGameData();
 	auto [networkMessages] = gameData.getGameComponents().getComponents<ReceivedNetworkMessagesComponent>();
-	for (auto&& [_, message] : networkMessages->getMessagesRef())
+	for (auto& message : networkMessages->getMessagesRef() | std::views::values)
 	{
 		switch (static_cast<NetworkMessageId>(message.readMessageType()))
 		{
-		case NetworkMessageId::EntityMove:
-			Network::ServerClient::ApplyMovesMessage(mGameStateRewinder, mFrameTimeCorrector, message.getPayloadRef());
-			break;
-		case NetworkMessageId::GameplayCommand:
-			Network::ServerClient::ApplyGameplayCommandsMessage(mGameStateRewinder, message.getPayloadRef());
+		case NetworkMessageId::FrameState:
+			Network::ServerClient::ApplyFrameStateMessage(mGameStateRewinder, mFrameTimeCorrector, message.getPayloadRef());
 			break;
 		case NetworkMessageId::WorldSnapshot:
 			Network::ServerClient::ApplyWorldSnapshotMessage(mGameStateRewinder, message.getPayloadRef());

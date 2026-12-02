@@ -10,6 +10,7 @@
 #include "EngineCommon/Types/TemplateHelpers.h"
 
 #include "GameData/Components/BackgroundTextureComponent.generated.h"
+#include "GameData/Components/CachedRenderDataComponent.generated.h"
 #include "GameData/Components/MoveInterpolationComponent.generated.h"
 #include "GameData/Components/RenderAccessorComponent.generated.h"
 #include "GameData/Components/RenderModeComponent.generated.h"
@@ -17,7 +18,6 @@
 #include "GameData/Components/TileGridComponent.generated.h"
 #include "GameData/Components/TimeComponent.generated.h"
 #include "GameData/Components/TransformComponent.generated.h"
-#include "GameData/Components/WorldCachedDataComponent.generated.h"
 #include "GameData/GameData.h"
 #include "GameData/WorldLayer.h"
 
@@ -111,6 +111,14 @@ RenderSystem::RenderSystem(
 void RenderSystem::update()
 {
 	SCOPED_PROFILER("RenderSystem::update");
+
+	if (!mWorldHolder.hasDynamicWorldLayer())
+	{
+		// don't process the system when we don't have a world we modify yet
+		// e.g. before we got the first snapshot of the world from the server
+		return;
+	}
+
 	WorldLayer& dynamicWorldLayer = mWorldHolder.getDynamicWorldLayer();
 	CombinedEntityManagerView& allEntities = mWorldHolder.getFullWorld();
 	GameData& gameData = mWorldHolder.getGameData();
@@ -123,7 +131,7 @@ void RenderSystem::update()
 
 	const RenderAccessorGameRef renderAccessor = *renderAccessorCmp->getAccessor();
 
-	const auto [worldCachedData] = dynamicWorldLayer.getWorldComponents().getComponents<WorldCachedDataComponent>();
+	const auto [worldCachedData] = mWorldHolder.getGameData().getGameComponents().getComponents<CachedRenderDataComponent>();
 	const Vector2D workingRect = worldCachedData->getScreenSize();
 
 	const auto [renderMode] = gameData.getGameComponents().getComponents<RenderModeComponent>();

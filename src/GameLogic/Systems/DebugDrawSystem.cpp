@@ -52,6 +52,14 @@ void RemoveOldDrawElement(std::vector<T>& vector, GameplayTimestamp now)
 void DebugDrawSystem::update()
 {
 	SCOPED_PROFILER("DebugDrawSystem::update");
+
+	if (!mWorldHolder.hasDynamicWorldLayer())
+	{
+		// don't process the system when we don't have a world we modify yet
+		// e.g. before we got the first snapshot of the world from the server
+		return;
+	}
+
 	WorldLayer& world = mWorldHolder.getDynamicWorldLayer();
 	GameData& gameData = mWorldHolder.getGameData();
 

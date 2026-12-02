@@ -6,9 +6,8 @@
 
 #include "EngineData/Time/TimeData.h"
 
+#include "GameData/Components/CachedRenderDataComponent.generated.h"
 #include "GameData/Components/RenderAccessorComponent.generated.h"
-#include "GameData/Components/StateMachineComponent.generated.h"
-#include "GameData/Components/WorldCachedDataComponent.generated.h"
 
 #include "EngineUtils/Multithreading/ThreadPool.h"
 #ifdef ENABLE_SCOPED_PROFILER
@@ -23,8 +22,6 @@
 
 #include "EngineLogic/Render/RenderAccessor.h"
 
-#include "GameLogic/Initialization/StateMachines.h"
-
 Game::Game(HAL::Engine* engine, ResourceManager& resourceManager, ThreadPool& threadPool, const int instanceIndex)
 	: GameBase(engine, resourceManager)
 	, mThreadPool(threadPool)
@@ -34,14 +31,8 @@ Game::Game(HAL::Engine* engine, ResourceManager& resourceManager, ThreadPool& th
 
 void Game::preStart(const ArgumentsParser& arguments)
 {
-	SCOPED_PROFILER("Game::start");
+	SCOPED_PROFILER("Game::preStart");
 	mDebugBehavior.processArguments(arguments);
-
-	auto* sm = mGameData.getGameComponents().getOrAddComponent<StateMachineComponent>();
-	// ToDo: make an editor not to hardcode SM data
-	StateMachines::RegisterStateMachines(sm);
-
-	getWorldHolder().getDynamicWorldLayer().getWorldComponents().getOrAddComponent<WorldCachedDataComponent>();
 }
 
 void Game::notPausablePreFrameUpdate(const float dt)
@@ -57,7 +48,7 @@ void Game::notPausablePreFrameUpdate(const float dt)
 #ifndef DISABLE_SDL
 	if (const HAL::Engine* engine = getEngine())
 	{
-		getWorldHolder().getDynamicWorldLayer().getWorldComponents().getOrAddComponent<WorldCachedDataComponent>()->setScreenSize(engine->getWindowSize());
+		getWorldHolder().getGameData().getGameComponents().getOrAddComponent<CachedRenderDataComponent>()->setScreenSize(engine->getWindowSize());
 	}
 #endif // !DISABLE_SDL
 

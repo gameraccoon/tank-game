@@ -9,7 +9,6 @@ enum class NetworkMessageId : u32
 	Disconnect = 2,
 	Ping = 3,
 	PlayerInput = 4,
-	EntityMove = 5,
-	GameplayCommand = 6,
-	WorldSnapshot = 7,
+	FrameState = 5,
+	WorldSnapshot = 6,
 };

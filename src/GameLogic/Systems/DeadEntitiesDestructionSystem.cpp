@@ -6,7 +6,6 @@
 
 #include "GameData/Components/DeathComponent.generated.h"
 #include "GameData/Components/NetworkIdComponent.generated.h"
-#include "GameData/Components/NetworkOwnedEntitiesComponent.generated.h"
 #include "GameData/WorldLayer.h"
 
 #include "GameUtils/SharedManagers/WorldHolder.h"
@@ -31,16 +30,8 @@ void DeadEntitiesDestructionSystem::update()
 
 	// ToDo: this all should be done via a network command(s), so it can be corrected from the server
 
-	NetworkOwnedEntitiesComponent* networkOwnedEntities = world.getWorldComponents().getOrAddComponent<NetworkOwnedEntitiesComponent>();
-	std::vector<NetworkEntityId>& ownedEntities = networkOwnedEntities->getOwnedEntitiesRef();
-
 	TupleVector<Entity, const DeathComponent*, const NetworkIdComponent*> networkIdComponents;
 	world.getEntityManager().getComponentsWithEntities<const DeathComponent, const NetworkIdComponent>(networkIdComponents);
-
-	for (const auto& [entity, deathComponent, networkIdComponent] : networkIdComponents)
-	{
-		std::erase(ownedEntities, networkIdComponent->getId());
-	}
 
 	// this invalidates all the component pointers stored in this scope
 	for (const auto& componentTuple : entitiesWithDeathComponent)

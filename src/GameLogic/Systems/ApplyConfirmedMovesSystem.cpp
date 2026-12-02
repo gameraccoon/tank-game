@@ -25,28 +25,21 @@ void ApplyConfirmedMovesSystem::update()
 	const auto [time] = world.getWorldComponents().getComponents<const TimeComponent>();
 	const u32 currentUpdateIndex = time->getValue()->lastFixedUpdateIndex;
 
-	// get the most recently known moves for non-owned entities
-	std::vector<EntityMoveData> newMoves = mGameStateRewinder.getLatestKnownNonOwnedEntityMoves();
+	const std::vector<EntityMoveData> authoritativeMovementData = mGameStateRewinder.getMovesForUpdate(currentUpdateIndex);
 
-	// if we have confirmed moves of the owned entities for this update, append them
-	if (mGameStateRewinder.hasConfirmedMovesForUpdate(currentUpdateIndex))
+	if (authoritativeMovementData.empty())
 	{
-		std::vector<EntityMoveData> authoritativeMovementData = mGameStateRewinder.getMovesForUpdate(currentUpdateIndex);
-
-		for (const auto& move : authoritativeMovementData)
-		{
-			newMoves.push_back(move);
-		}
+		return;
 	}
 
 	// apply all the moves
 	world.getEntityManager().forEachComponentSet<TransformComponent, const NetworkIdComponent>(
-		[&newMoves](TransformComponent* transform, const NetworkIdComponent* networkId) {
-			const auto it = std::ranges::find_if(newMoves, [networkId](const EntityMoveData& moveData) {
+		[&authoritativeMovementData](TransformComponent* transform, const NetworkIdComponent* networkId) {
+			const auto it = std::ranges::find_if(authoritativeMovementData, [networkId](const EntityMoveData& moveData) {
 				return moveData.networkEntityId == networkId->getId();
 			});
 
-			if (it != newMoves.end())
+			if (it != authoritativeMovementData.end())
 			{
 				transform->setLocation(it->location);
 				transform->setDirection(it->direction);

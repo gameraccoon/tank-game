@@ -8,13 +8,14 @@
 
 #include "GameData/ComponentRegistration/ComponentFactoryRegistration.h"
 #include "GameData/ComponentRegistration/ComponentJsonSerializerRegistration.h"
-#include "GameData/Components/ClientGameDataComponent.generated.h"
+#include "GameData/Components/ClientConnectionComponent.generated.h"
 #include "GameData/Components/ClientNetworkInterfaceComponent.generated.h"
 #include "GameData/Components/GameplayCommandFactoryComponent.generated.h"
 #include "GameData/Components/MoveInterpolationComponent.generated.h"
 #include "GameData/Components/NetworkIdComponent.generated.h"
 #include "GameData/Components/ReceivedNetworkMessagesComponent.generated.h"
 #include "GameData/Components/RenderAccessorComponent.generated.h"
+#include "GameData/Components/StateMachineComponent.generated.h"
 #include "GameData/Components/TimeComponent.generated.h"
 #include "GameData/LogCategories.h"
 #include "GameData/Network/EntityMoveData.h"
@@ -50,9 +51,7 @@
 #include "GameLogic/Systems/ProjectileLifetimeSystem.h"
 #include "GameLogic/Systems/RenderSystem.h"
 #include "GameLogic/Systems/ResourceStreamingSystem.h"
-#include "GameLogic/Systems/SaveCommandsToHistorySystem.h"
 #include "GameLogic/Systems/SaveMovementForInterpolationSystem.h"
-#include "GameLogic/Systems/SaveMovementToHistorySystem.h"
 #include "GameLogic/Systems/ShootingSystem.h"
 
 #ifdef IMGUI_ENABLED
@@ -67,35 +66,14 @@ void TankClientGame::preStart(const ArgumentsParser& arguments, std::optional<Re
 	ComponentsRegistration::RegisterComponents(getComponentFactory());
 	ComponentsRegistration::RegisterJsonSerializers(getComponentSerializers());
 
-	getWorldHolder().setDynamicWorld(mGameStateRewinder.getDynamicWorld(mGameStateRewinder.getTimeData().lastFixedUpdateIndex));
-
-	const std::optional<HAL::Network::NetworkAddress> newNetworkAddress = HAL::Network::NetworkAddress::FromString(arguments.getArgumentValue("connect").value_or("127.0.0.1:14436"));
-	if (newNetworkAddress.has_value())
-	{
-		mServerAddress = *newNetworkAddress;
-	}
-
 	initSystems();
 
-	GameDataLoader::LoadWorld(getWorldHolder().getStaticWorldLayer(), std::filesystem::current_path(), arguments.getArgumentValue("world").value_or("test"), getComponentSerializers());
-	GameDataLoader::LoadGameData(getGameData(), std::filesystem::current_path(), arguments.getArgumentValue("gameData").value_or("gameData"), getComponentSerializers());
+	initializeGame(arguments, renderAccessor);
 
-	{
-		RenderAccessorComponent* renderAccessorComponent = getGameData().getGameComponents().addComponent<RenderAccessorComponent>();
-		renderAccessorComponent->setAccessor(renderAccessor);
-	}
-	{
-		TimeComponent* timeComponent = getWorldHolder().getDynamicWorldLayer().getWorldComponents().addComponent<TimeComponent>();
-		timeComponent->setValue(&mGameStateRewinder.getTimeData());
-	}
-	{
-		ClientNetworkInterfaceComponent* networkInterface = getWorldHolder().getGameData().getGameComponents().addComponent<ClientNetworkInterfaceComponent>();
-		networkInterface->setNetwork(HAL::ClientNonRecordableNetworkInterface(getConnectionManager()));
-	}
-	getWorldHolder().getGameData().getGameComponents().addComponent<ReceivedNetworkMessagesComponent>();
-
-	GameplayCommandFactoryComponent* gameplayFactory = mGameStateRewinder.getNotRewindableComponents().addComponent<GameplayCommandFactoryComponent>();
-	RegisterGameplayCommands(gameplayFactory->getInstanceRef());
+	mGameStateRewinder.setWorldInitializeFn([](GameStateRewinder& gameStateRewinder, WorldLayer& dynamicWorld) {
+		TimeComponent* timeComponent = dynamicWorld.getWorldComponents().addComponent<TimeComponent>();
+		timeComponent->setValue(&gameStateRewinder.getTimeData());
+	});
 
 	Game::preStart(arguments);
 
@@ -117,6 +95,7 @@ void TankClientGame::initResources()
 void TankClientGame::dynamicTimePreFrameUpdate(const float dt, const int plannedFixedTimeUpdates)
 {
 	SCOPED_PROFILER("TankClientGame::dynamicTimePreFrameUpdate");
+	LogInfo(LOG_LOCAL_DEBUGGING, "dynamicTimePreFrameUpdate %d", plannedFixedTimeUpdates);
 
 	consumeNetworkMessages();
 
@@ -131,10 +110,21 @@ void TankClientGame::fixedTimeUpdate(const float dt)
 {
 	SCOPED_PROFILER("TankClientGame::fixedTimeUpdate");
 
+	// don't process gameplay updates while we're waiting for the world snapshot from the server
+	if (mGameStateRewinder.getLastAuthoritativeClientUpdateIdx() <= 0)
+	{
+		LogInfo(LOG_LOCAL_DEBUGGING, "Skip fixedTimeUpdate before we connect");
+		return;
+	}
+
+	LogInfo(LOG_LOCAL_DEBUGGING, "fixedTimeUpdate");
+
+	mGameStateRewinder.advancePredictedUpdateToNextUpdate(mGameStateRewinder.getLastPredictedClientUpdateIdx().value_or(mGameStateRewinder.getLastAuthoritativeClientUpdateIdx()) + 1);
+
 	const auto [time] = getWorldHolder().getDynamicWorldLayer().getWorldComponents().getComponents<const TimeComponent>();
 	const u32 thisUpdateIdx = time->getValue()->lastFixedUpdateIndex + 1;
-	mGameStateRewinder.advanceSimulationToNextUpdate(thisUpdateIdx);
-	getWorldHolder().setDynamicWorld(mGameStateRewinder.getDynamicWorld(thisUpdateIdx));
+	mGameStateRewinder.advancePredictedUpdateToNextUpdate(thisUpdateIdx);
+	getWorldHolder().setDynamicWorld(mGameStateRewinder.getLastPredictedDynamicWorld());
 
 	Game::fixedTimeUpdate(dt);
 
@@ -144,6 +134,7 @@ void TankClientGame::fixedTimeUpdate(const float dt)
 void TankClientGame::dynamicTimePostFrameUpdate(const float dt, const int processedFixedTimeUpdates)
 {
 	SCOPED_PROFILER("TankClientGame::dynamicTimePostFrameUpdate");
+	LogInfo(LOG_LOCAL_DEBUGGING, "dynamicTimePostFrameUpdate %d", processedFixedTimeUpdates);
 
 	Game::dynamicTimePostFrameUpdate(dt, processedFixedTimeUpdates);
 	if (mShouldQuitGameNextTick)
@@ -151,10 +142,10 @@ void TankClientGame::dynamicTimePostFrameUpdate(const float dt, const int proces
 		mShouldQuitGame = true;
 	}
 
-	auto [clientGameData] = getWorldHolder().getDynamicWorldLayer().getWorldComponents().getComponents<ClientGameDataComponent>();
-	if (clientGameData != nullptr)
+	auto [clientConnection] = getWorldHolder().getGameData().getGameComponents().getComponents<ClientConnectionComponent>();
+	if (clientConnection != nullptr)
 	{
-		const ConnectionId connectionId = clientGameData->getClientConnectionId();
+		const ConnectionId connectionId = clientConnection->getClientConnectionId();
 		getConnectionManager().flushMessagesForServerConnection(connectionId);
 	}
 }
@@ -199,8 +190,6 @@ void TankClientGame::initSystems()
 	getGameLogicSystemsManager().registerSystem<CollisionResolutionSystem>(getWorldHolder());
 	getGameLogicSystemsManager().registerSystem<ShootingSystem>(getWorldHolder());
 	getGameLogicSystemsManager().registerSystem<AnimationSystem>(getWorldHolder());
-	getGameLogicSystemsManager().registerSystem<SaveCommandsToHistorySystem>(getWorldHolder(), mGameStateRewinder);
-	getGameLogicSystemsManager().registerSystem<SaveMovementToHistorySystem>(getWorldHolder(), mGameStateRewinder);
 
 	getNotPausableRenderSystemsManager().registerSystem<ResourceStreamingSystem>(getWorldHolder(), getResourceManager());
 
@@ -221,26 +210,66 @@ void TankClientGame::consumeNetworkMessages()
 {
 	SCOPED_PROFILER("TankClientGame::consumeNetworkMessages");
 
-	auto [clientGameData] = getWorldHolder().getDynamicWorldLayer().getWorldComponents().getComponents<ClientGameDataComponent>();
-	if (clientGameData == nullptr)
+	auto [clientConnection] = getWorldHolder().getGameData().getGameComponents().getComponents<ClientConnectionComponent>();
+	if (clientConnection == nullptr)
 	{
 		return;
 	}
 
-	const ConnectionId connectionId = clientGameData->getClientConnectionId();
+	const ConnectionId connectionId = clientConnection->getClientConnectionId();
 
 	auto [networkMessages] = getWorldHolder().getGameData().getGameComponents().getComponents<ReceivedNetworkMessagesComponent>();
 	networkMessages->getMessagesRef() = getConnectionManager().consumeReceivedClientMessages(connectionId);
+}
+
+void TankClientGame::processCorrections()
+{
+	SCOPED_PROFILER("TankGameClient::processCorrections");
+
+	if (mGameStateRewinder.getFirstAuthoritativeClientUpdateIdx() == mGameStateRewinder.getLastAuthoritativeClientUpdateIdx())
+	{
+		// we didn't get any new authoritative updates, no need to rewind
+		return;
+	}
+
+	correctUpdates(mGameStateRewinder.getLastAuthoritativeClientUpdateIdx() + 1);
+
+	removeOldUpdates();
+
+	LogInfo(
+		LOG_LOCAL_DEBUGGING,
+		"first authoritative %d == last authoritative %d < last predicted %d",
+		mGameStateRewinder.getFirstAuthoritativeClientUpdateIdx(),
+		mGameStateRewinder.getLastAuthoritativeClientUpdateIdx(),
+		mGameStateRewinder.getLastPredictedClientUpdateIdx()
+	);
 }
 
 void TankClientGame::correctUpdates(const u32 firstUpdateToResimulateIdx)
 {
 	SCOPED_PROFILER("TankClientGame::correctUpdates");
 
+	if (firstUpdateToResimulateIdx > mGameStateRewinder.getLastPredictedClientUpdateIdx())
+	{
+		mGameStateRewinder.resetPredictedGameState();
+		getWorldHolder().setDynamicWorld(mGameStateRewinder.getLastPredictedDynamicWorld());
+		LogInfo(LOG_LOCAL_DEBUGGING, "Can't resimulate in the future");
+		return;
+	}
+
 	WorldLayer& world = getWorldHolder().getDynamicWorldLayer();
 
 	// don't store references to component data, since the components will be destroyed during history rewinding
 	const TimeData lastUpdateTime = *std::get<0>(world.getWorldComponents().getComponents<const TimeComponent>())->getValue();
+
+	if (firstUpdateToResimulateIdx > lastUpdateTime.lastFixedUpdateIndex)
+	{
+		mGameStateRewinder.resetPredictedGameState();
+		getWorldHolder().setDynamicWorld(mGameStateRewinder.getLastPredictedDynamicWorld());
+		LogInfo(LOG_LOCAL_DEBUGGING, "Nothing to resimulate");
+		return;
+	}
+
 	const float fixedUpdateDt = lastUpdateTime.lastFixedUpdateDt;
 
 	// save moves from the abandoned history version
@@ -251,13 +280,12 @@ void TankClientGame::correctUpdates(const u32 firstUpdateToResimulateIdx)
 	AssertFatal(firstUpdateToResimulateIdx <= lastUpdateTime.lastFixedUpdateIndex, "We can't correct updates from the future");
 	const u32 lastUpdateToResimulateIdx = lastUpdateTime.lastFixedUpdateIndex;
 
-	// unwind the history back
-	mGameStateRewinder.unwindBackInHistory(firstUpdateToResimulateIdx);
+	mGameStateRewinder.resetPredictedGameState();
+	getWorldHolder().setDynamicWorld(mGameStateRewinder.getLastPredictedDynamicWorld());
 
-	// resimulate the frames starting with the diverged one
+	// resimulate the predicted frames
 	for (u32 updateIdx = firstUpdateToResimulateIdx; updateIdx <= lastUpdateToResimulateIdx; ++updateIdx)
 	{
-		// this adds a new frame to the history
 		fixedTimeUpdate(fixedUpdateDt);
 	}
 
@@ -284,77 +312,43 @@ void TankClientGame::correctUpdates(const u32 firstUpdateToResimulateIdx)
 	}
 }
 
-void TankClientGame::processCorrections()
-{
-	SCOPED_PROFILER("TankGameClient::processCorrections");
-
-	if (mGameStateRewinder.getTimeData().lastFixedUpdateIndex == 0)
-	{
-		return;
-	}
-
-	// local scope because after the corrections the values are not valid anymote
-	{
-		const std::optional<u32> firstDesyncedUpdateOpt = mGameStateRewinder.getFirstDesyncedUpdateIdx();
-
-		if (firstDesyncedUpdateOpt.has_value())
-		{
-			const u32 firstUpdateIdx = mGameStateRewinder.getFirstStoredUpdateIdx();
-			u32 firstDesyncedUpdate = *firstDesyncedUpdateOpt;
-			if (firstDesyncedUpdate == firstUpdateIdx)
-			{
-				ReportError("We tried to correct the first update that we store, we can't do that");
-				// we can't correct the first update, since we don't have the previous state
-				firstDesyncedUpdate += 1;
-			}
-
-			// if the desynced update in the past
-			if (firstDesyncedUpdate <= mGameStateRewinder.getTimeData().lastFixedUpdateIndex)
-			{
-				// if we need to process corrections
-				if (firstDesyncedUpdate + 1 >= firstUpdateIdx)
-				{
-					correctUpdates(firstDesyncedUpdate);
-				}
-			}
-		}
-	}
-
-	removeOldUpdates();
-}
-
 void TankClientGame::removeOldUpdates()
 {
 	SCOPED_PROFILER("TankGameClient::removeOldUpdates");
 
-	constexpr size_t MAX_STORED_UPDATES_COUNT = 60;
+	mGameStateRewinder.trimOldUpdates(mGameStateRewinder.getLastAuthoritativeClientUpdateIdx());
+}
 
-	WorldLayer& world = getWorldHolder().getDynamicWorldLayer();
-
-	const auto [time] = world.getWorldComponents().getComponents<const TimeComponent>();
-	const TimeData& lastUpdateTime = *time->getValue();
-
-	const u32 lastUpdateIdx = lastUpdateTime.lastFixedUpdateIndex;
-	const u32 firstUpdateIdx = mGameStateRewinder.getFirstStoredUpdateIdx();
-	// for this update we can be sure that server won't do any corrections, but we may still be missing moves for it
-	const std::optional<u32> lastFullyConfirmedUpdateIdxOpt = mGameStateRewinder.getLastConfirmedClientUpdateIdx();
-
-	if (!lastFullyConfirmedUpdateIdxOpt.has_value())
+void TankClientGame::initializeGame(const ArgumentsParser& arguments, std::optional<RenderAccessorGameRef> renderAccessor)
+{
+	const std::optional<HAL::Network::NetworkAddress> newNetworkAddress = HAL::Network::NetworkAddress::FromString(arguments.getArgumentValue("connect").value_or("127.0.0.1:14436"));
+	if (newNetworkAddress.has_value())
 	{
-		return;
+		mServerAddress = *newNetworkAddress;
 	}
-	const u32 lastFullyConfirmedUpdateIdx = *lastFullyConfirmedUpdateIdxOpt;
 
-	const size_t updatesCountBeforeTrim = lastUpdateIdx - firstUpdateIdx + 1;
-	// don't keep more frames than max
-	const size_t maxUpdateToStore = std::min(updatesCountBeforeTrim, MAX_STORED_UPDATES_COUNT);
-	// if we have some confirmed frames that are now safe to remove
-	const u32 minBoundOfFramesToKeep = static_cast<u32>(lastUpdateIdx + 1 - maxUpdateToStore);
-	const u32 maxBoundOfFramesToKeep = lastUpdateIdx - 1;
-	AssertFatal(minBoundOfFramesToKeep <= maxBoundOfFramesToKeep, "Invalid bounds of frames");
-	const u32 firstUpdateIdxToKeep = std::clamp(lastFullyConfirmedUpdateIdx, minBoundOfFramesToKeep, maxBoundOfFramesToKeep);
+	GameDataLoader::LoadWorld(getWorldHolder().getStaticWorldLayer(), std::filesystem::current_path(), arguments.getArgumentValue("world").value_or("test"), getComponentSerializers());
+	GameDataLoader::LoadGameData(getGameData(), std::filesystem::current_path(), arguments.getArgumentValue("gameData").value_or("gameData"), getComponentSerializers());
 
-	mGameStateRewinder.trimOldUpdates(firstUpdateIdxToKeep);
+	{
+		RenderAccessorComponent* renderAccessorComponent = getGameData().getGameComponents().addComponent<RenderAccessorComponent>();
+		renderAccessorComponent->setAccessor(renderAccessor);
+	}
+	{
+		ClientNetworkInterfaceComponent* networkInterface = getWorldHolder().getGameData().getGameComponents().addComponent<ClientNetworkInterfaceComponent>();
+		networkInterface->setNetwork(HAL::ClientNonRecordableNetworkInterface(getConnectionManager()));
+	}
+	getWorldHolder().getGameData().getGameComponents().addComponent<ReceivedNetworkMessagesComponent>();
+
+	{
+		GameplayCommandFactoryComponent* gameplayFactory = mGameStateRewinder.getNotRewindableComponents().addComponent<GameplayCommandFactoryComponent>();
+		RegisterGameplayCommands(gameplayFactory->getInstanceRef());
+	}
+
+	{
+		auto* sm = getGameData().getGameComponents().getOrAddComponent<StateMachineComponent>();
+		StateMachines::RegisterStateMachines(sm);
+	}
 }
 
 #endif // !DEDICATED_SERVER

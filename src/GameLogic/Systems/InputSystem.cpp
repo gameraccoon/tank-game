@@ -72,6 +72,13 @@ void InputSystem::processGameplayInput() const
 
 	using namespace Input;
 
+	if (!mWorldHolder.hasDynamicWorldLayer())
+	{
+		// don't process the system when we don't have a world we modify yet
+		// e.g. before we got the first snapshot of the world from the server
+		return;
+	}
+
 	WorldLayer& world = mWorldHolder.getDynamicWorldLayer();
 	const PlayerControllerStates& controllerStates = mInputData.controllerStates;
 

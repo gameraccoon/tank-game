@@ -2,7 +2,7 @@
 
 #include "GameLogic/Systems/ClientInpuntSendSystem.h"
 
-#include "GameData/Components/ClientGameDataComponent.generated.h"
+#include "GameData/Components/ClientConnectionComponent.generated.h"
 #include "GameData/Components/ClientNetworkInterfaceComponent.generated.h"
 #include "GameData/GameData.h"
 #include "GameData/WorldLayer.h"
@@ -23,19 +23,25 @@ void ClientInputSendSystem::update()
 {
 	SCOPED_PROFILER("ClientInputSendSystem::update");
 
-	WorldLayer& world = mWorldHolder.getDynamicWorldLayer();
+	if (!mWorldHolder.hasDynamicWorldLayer())
+	{
+		// don't process the system when we don't have a world we modify yet
+		// e.g. before we got the first snapshot of the world from the server
+		return;
+	}
+
 	GameData& gameData = mWorldHolder.getGameData();
 
 	auto [networkInterface] = gameData.getGameComponents().getComponents<ClientNetworkInterfaceComponent>();
 
-	const ClientGameDataComponent* clientGameData = world.getWorldComponents().getOrAddComponent<ClientGameDataComponent>();
+	const ClientConnectionComponent* clientConnection = gameData.getGameComponents().getOrAddComponent<ClientConnectionComponent>();
 
 	if (!networkInterface->getNetwork().isValid())
 	{
 		return;
 	}
 
-	const ConnectionId connectionId = clientGameData->getClientConnectionId();
+	const ConnectionId connectionId = clientConnection->getClientConnectionId();
 	if (connectionId == InvalidConnectionId || !networkInterface->getNetwork().isServerConnectionOpen(connectionId))
 	{
 		return;

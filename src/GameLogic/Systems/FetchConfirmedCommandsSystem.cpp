@@ -24,7 +24,7 @@ void FetchConfirmedCommandsSystem::update()
 	const u32 currentUpdateIndex = time->getValue()->lastFixedUpdateIndex;
 
 	// if we have confirmed commands for this frame, apply them instead of what we generated last frame
-	if (mGameStateRewinder.hasConfirmedCommandsForUpdate(currentUpdateIndex))
+	if (mGameStateRewinder.doesUpdateHasAuthoritativeData(currentUpdateIndex))
 	{
 		GameplayCommandsComponent* gameplayCommands = world.getWorldComponents().getOrAddComponent<GameplayCommandsComponent>();
 		gameplayCommands->setData(mGameStateRewinder.getCommandsForUpdate(currentUpdateIndex).gameplayGeneratedCommands);

@@ -25,6 +25,7 @@ public:
 	[[nodiscard]] nlohmann::json toJson(const Json::ComponentSerializationHolder& jsonSerializerHolder);
 	void fromJson(const nlohmann::json& json, const Json::ComponentSerializationHolder& jsonSerializerHolder);
 
+	void clear();
 	void clearCaches();
 
 private:

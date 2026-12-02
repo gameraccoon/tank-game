@@ -34,6 +34,12 @@ void WorldLayer::fromJson(const nlohmann::json& json, const Json::ComponentSeria
 	Json::DeserializeComponentSetHolder(worldComponents, json.at("world_components"), jsonSerializerHolder);
 }
 
+void WorldLayer::clear()
+{
+	entityManager.clear();
+	worldComponents.removeAllComponents();
+}
+
 void WorldLayer::clearCaches()
 {
 	entityManager.clearCaches();

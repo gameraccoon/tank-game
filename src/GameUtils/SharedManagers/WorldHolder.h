@@ -20,6 +20,11 @@ public:
 		return *mDynamicWorld;
 	}
 
+	bool hasDynamicWorldLayer() const
+	{
+		return mDynamicWorld != nullptr;
+	}
+
 	CombinedEntityManagerView& getFullWorld()
 	{
 		return mEntityManagerView;

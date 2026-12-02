@@ -58,7 +58,7 @@ static void OnClientConnected(HAL::ServerNonRecordableNetworkInterface& serverNe
 
 		serverNetworkInterface.sendMessageToClient(
 			connectionId,
-			Network::ServerClient::CreateConnectionAcceptedMessage(timeValue.lastFixedUpdateIndex + 1, result.forwardedTimestamp)
+			Network::ServerClient::CreateConnectionAcceptedMessage(timeValue.lastFixedUpdateIndex, result.forwardedTimestamp)
 		);
 
 		SynchronizeServerStateToNewPlayer(gameStateRewinder, world, connectionId, serverNetworkInterface);

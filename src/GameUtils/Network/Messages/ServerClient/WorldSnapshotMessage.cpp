@@ -11,6 +11,7 @@
 #include "GameData/Components/ServerConnectionsComponent.generated.h"
 #include "GameData/Components/TransformComponent.generated.h"
 #include "GameData/LogCategories.h"
+#include "GameData/Network/EntityMoveData.h"
 #include "GameData/Network/NetworkMessageIds.h"
 #include "GameData/WorldLayer.h"
 
@@ -82,7 +83,8 @@ namespace Network::ServerClient
 			}
 		}
 
-		gameStateRewinder.applyAuthoritativeCommands(updateIdx, std::move(commands));
+		gameStateRewinder.resetAuthoritativeWorld();
+		gameStateRewinder.applyAuthoritativeUpdateState(updateIdx, std::vector<EntityMoveData>{}, std::move(commands));
 
 		LogInfo(LOG_NETWORK_MESSAGES, "Applied WorldSnapshotMessage on update %u for update %u", gameStateRewinder.getTimeData().lastFixedUpdateIndex, updateIdx);
 	}
@@ -91,9 +93,9 @@ namespace Network::ServerClient
 	{
 		EntityManager& entityManager = world.getEntityManager();
 		NetworkIdMappingComponent* networkIdMapping = world.getWorldComponents().getOrAddComponent<NetworkIdMappingComponent>();
-		for (auto& pair : networkIdMapping->getNetworkIdToEntity())
+		for (const auto& val : networkIdMapping->getNetworkIdToEntity() | std::views::values)
 		{
-			entityManager.removeEntity(pair.second);
+			entityManager.removeEntity(val);
 		}
 
 		networkIdMapping->getNetworkIdToEntityRef().clear();

@@ -10,7 +10,6 @@
 #include "GameData/Components/MovementComponent.generated.h"
 #include "GameData/Components/NetworkIdComponent.generated.h"
 #include "GameData/Components/NetworkIdMappingComponent.generated.h"
-#include "GameData/Components/NetworkOwnedEntitiesComponent.generated.h"
 #include "GameData/Components/ProjectileComponent.generated.h"
 #include "GameData/Components/SpriteCreatorComponent.generated.h"
 #include "GameData/Components/TransformComponent.generated.h"
@@ -34,11 +33,6 @@ namespace Network
 	void CreateProjectileCommand::execute(GameStateRewinder& gameStateRewinder, WorldLayer& world) const
 	{
 		EntityManager& worldEntityManager = world.getEntityManager();
-
-		NetworkOwnedEntitiesComponent* networkOwnedEntities = world.getWorldComponents().getOrAddComponent<NetworkOwnedEntitiesComponent>();
-		const bool isOwningClient = gameStateRewinder.isClient()
-			&& mOwnerNetworkEntityId != InvalidNetworkEntityId
-			&& std::ranges::find(networkOwnedEntities->getOwnedEntities(), mOwnerNetworkEntityId) != networkOwnedEntities->getOwnedEntities().end();
 
 		Entity projectileEntity = worldEntityManager.addEntity();
 		{
@@ -77,12 +71,6 @@ namespace Network
 					{
 						weapon->setProjectileEntity(projectileEntity);
 					}
-				}
-
-				// if we own the owner, we also own the projectile
-				if (isOwningClient)
-				{
-					networkOwnedEntities->getOwnedEntitiesRef().push_back(mNetworkEntityId);
 				}
 			}
 		}

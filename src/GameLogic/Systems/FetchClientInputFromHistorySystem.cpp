@@ -25,6 +25,8 @@ void FetchClientInputFromHistorySystem::update()
 
 	ComponentSetHolder& thisFrameWorldComponents = world.getWorldComponents();
 
+	LogInfo(LOG_LOCAL_DEBUGGING, "FetchInputFromHistorySystem %u", currentUpdateIndex);
+
 	// it may be a bit strange that we calculate and then rewrite input with itself, but this is to try
 	// to keep InputSystem generic and keep it useful for projects without state rewinding
 	GameplayInputComponent* gameplayInput = thisFrameWorldComponents.getOrAddComponent<GameplayInputComponent>();
